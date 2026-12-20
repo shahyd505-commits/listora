@@ -11,4 +11,4 @@ export const firebaseConfig = {
 
 // Web Push key for notifications when the app is closed
 // (Firebase console > Project settings > Cloud Messaging > Web Push certificates).
-export const vapidKey = '';
+export const vapidKey = 'BHjRYC8TAwYwNMv_GKTnjC6m6aGVoawaLYS-C-C6FpPPUiL_tm_TLhNbSfskfNj-9yr_oFAaeD3Pn0452x5w64w';
