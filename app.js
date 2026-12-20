@@ -1,4 +1,4 @@
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig, vapidKey } from './firebase-config.js';
 import { initializeApp } from './vendor/firebase-app.js';
 import { getAuth, signInAnonymously, onAuthStateChanged } from './vendor/firebase-auth.js';
 import {
@@ -6,6 +6,7 @@ import {
   doc, collection, getDoc, setDoc, updateDoc, onSnapshot, writeBatch,
   arrayUnion, arrayRemove, deleteField, serverTimestamp
 } from './vendor/firebase-firestore.js';
+import { getMessaging, getToken, deleteToken, isSupported as pushSupported } from './vendor/firebase-messaging.js';
 
 /* ================= helpers ================= */
 const $ = s => document.querySelector(s);
@@ -53,11 +54,11 @@ const CURRENCIES = ['MVR', 'Rf', '$', '₹', 'Rs', '€', '£', 'AED'];
 const ACCENTS = [['tomato', '#e2412b', 'Tomato'], ['mango', '#d96a0b', 'Mango'], ['leaf', '#23794a', 'Leaf'], ['ocean', '#1d64c4', 'Ocean'], ['grape', '#7a3bbd', 'Grape'], ['charcoal', '#2b2b31', 'Charcoal']];
 
 /* ================= state ================= */
-let fs = null, me = null, hid = store.get('listora-hid'), house = null;
+let fs = null, fapp = null, pushActive = false, pushChecked = false, me = null, hid = store.get('listora-hid'), house = null;
 let lists = [], items = [], trips = [], catalog = new Map();
 let cur = store.get('listora-cur'), filter = 'all', q = '', pq = '', view = 'list';
 let listsReady = false, rulesBroken = false, unsubs = [];
-let prefs = { theme: 'auto', accent: 'tomato', sort: 'aisle', showPrices: true };
+let prefs = { theme: 'auto', accent: 'tomato', sort: 'aisle', showPrices: true, notify: false, notifyTicks: true };
 try { Object.assign(prefs, JSON.parse(store.get('listora-prefs') || '{}')); } catch {}
 const savePrefs = () => { store.set('listora-prefs', JSON.stringify(prefs)); applyLook(); };
 function applyLook() {
@@ -134,6 +135,7 @@ function renderList() {
   const el = $('#list');
   $('#tabs').innerHTML = lists.map(l => `<button class="tab" type="button" data-list="${esc(l.id)}" aria-current="${l.id === cur}">${esc(l.name)}</button>`).join('') + `<button class="tab new" type="button" id="newList">+ New list</button>`;
   $('#waiting').hidden = !!partnerId();
+  if (listsReady && itemsReady && !awayShown) { const t = awaySummary(); awayShown = true; $('#away').hidden = !t; $('#awayTxt').textContent = t; if (!store.get(seenKey())) markSeen(); }
   $('#price').hidden = !prefs.showPrices; $('#sum').hidden = !prefs.showPrices;
   $('#add').style.gridTemplateColumns = prefs.showPrices ? '' : 'minmax(0,1fr) 80px auto';
   if (!listsReady) { $('#progtxt').textContent = 'Loading…'; return; }
@@ -298,6 +300,12 @@ function renderSettings() {
     <label class="field"><span>Or type your own</span><input id="s-curx" maxlength="6" value="${custom ? esc(cs) : ''}" placeholder="e.g. SGD"></label>
     <label class="chk"><input type="checkbox" id="s-prices" ${prefs.showPrices ? 'checked' : ''}>Show prices and totals on this phone</label>
   </div>
+  <div class="card"><h3>Notifications</h3>
+    <label class="chk"><input type="checkbox" id="s-notify" ${prefs.notify && notifPerm() === 'granted' ? 'checked' : ''}>Notify me when ${esc(p ? (nameOf(p) || 'my partner') : 'my partner')} changes a list</label>
+    <label class="chk"><input type="checkbox" id="s-ticks" ${prefs.notifyTicks ? 'checked' : ''}>Include items ticked off in the shop</label>
+    <p class="mute" style="font-size:14px">${notifPerm() === 'denied' ? 'Notifications are blocked for Listora. Turn them on in Chrome: ⋮ › Settings › Site settings › Notifications.' : notifPerm() === 'unsupported' ? 'This browser can\'t show notifications. Install Listora from Chrome to get them.' : (pushActive ? 'Push is on: this phone is notified even when Listora is closed.' : vapidKey ? 'Turn this on to get notified even when Listora is closed.' : 'You get a phone notification while Listora is open or was used recently.') + ' When you open the app, a summary shows what changed while you were away.'}</p>
+    <button type="button" class="ghost" id="s-testnote">Send a test notification</button>
+  </div>
   <div class="card"><h3>Look</h3>
     <div class="field"><span>Colour</span><div class="seg">${ACCENTS.map(([k, c, l]) => `<button type="button" class="sw" data-accent="${k}" style="background:${c}" aria-label="${l}" aria-pressed="${prefs.accent === k}"></button>`).join('')}</div></div>
     <div class="field"><span>Theme</span><div class="seg">${[['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-theme-set="${k}" aria-pressed="${prefs.theme === k}">${l}</button>`).join('')}</div></div>
@@ -319,10 +327,16 @@ function renderSettings() {
   $('#s-name').onchange = e => { const n = e.target.value.trim().slice(0, 30); if (n && n !== nameOf(me)) { store.set('listora-name', n); fire(updateDoc(hRef(), { ['names.' + me]: n })); toast('Name saved'); } };
   $('#s-share').onclick = shareInvite;
   const arm = (btn, label, go) => { if (!btn) return; let a = false; btn.onclick = () => { if (!a) { a = true; btn.textContent = label; return; } go(); }; };
-  arm($('#s-kick'), 'Tap again to remove them', () => fire(updateDoc(hRef(), { members: arrayRemove(p), ['names.' + p]: deleteField() })));
-  arm($('#s-leave'), 'Tap again. You will need the code to come back', () => { fire(updateDoc(doc(fs, 'households', hid), { members: arrayRemove(me), ['names.' + me]: deleteField() })); leaveLocal(); });
+  arm($('#s-kick'), 'Tap again to remove them', () => fire(updateDoc(hRef(), { members: arrayRemove(p), ['names.' + p]: deleteField(), ['push.' + p]: deleteField(), ['pushPrefs.' + p]: deleteField() })));
+  arm($('#s-leave'), 'Tap again. You will need the code to come back', () => { fire(updateDoc(doc(fs, 'households', hid), { members: arrayRemove(me), ['names.' + me]: deleteField(), ['push.' + me]: deleteField(), ['pushPrefs.' + me]: deleteField() })); store.set('listora-token', null); pushActive = false; leaveLocal(); });
   $('#s-curx').onchange = e => { const v = e.target.value.trim().slice(0, 6); if (v) fire(updateDoc(hRef(), { currency: v })); };
   $('#s-prices').onchange = e => { prefs.showPrices = e.target.checked; savePrefs(); };
+  $('#s-notify').onchange = async e => {
+    if (e.target.checked) { const ok = await askNotify(); prefs.notify = ok; if (!ok) e.target.checked = false; else await enablePush(); } else { prefs.notify = false; await disablePush(); }
+    savePrefs(); render();
+  };
+  $('#s-ticks').onchange = e => { prefs.notifyTicks = e.target.checked; savePrefs(); if (pushActive) fire(updateDoc(hRef(), { ['pushPrefs.' + me]: { ticks: prefs.notifyTicks } })); };
+  $('#s-testnote').onclick = async () => { if (await askNotify()) { prefs.notify = true; savePrefs(); notify('Listora', 'Notifications are working. You\'ll hear about your partner\'s changes.', true); render(); } else toast('Notifications are not allowed'); };
   const addTo = (field, input) => { const v = $(input).value.trim(); if (!v) return; if ((house[field] || []).some(x => x.toLowerCase() === v.toLowerCase())) { toast('Already there'); return; } fire(updateDoc(hRef(), { [field]: arrayUnion(v) })); $(input).value = ''; };
   $('#s-addaisle').onclick = () => addTo('aisles', '#s-aisle');
   $('#s-addstore').onclick = () => addTo('stores', '#s-store');
@@ -379,7 +393,7 @@ function editItem(id) {
    <div class="acts"><button type="button" class="ghost danger" id="e-del">Delete</button><div><button type="button" class="ghost" id="e-cancel">Cancel</button><button class="pri">Save</button></div></div>`,
     () => {
       const name = $('#e-name').value.trim(); if (!name) return false;
-      fire(updateDoc(itemRef(id), { name, qty: $('#e-qty').value.trim(), price: parsePrice($('#e-price').value), cat: $('#e-cat').value, note: $('#e-note').value.trim(), urgent: $('#e-urg').checked }));
+      fire(updateDoc(itemRef(id), { name, qty: $('#e-qty').value.trim(), price: parsePrice($('#e-price').value), cat: $('#e-cat').value, note: $('#e-note').value.trim(), urgent: $('#e-urg').checked, editedBy: me, editedAt: Date.now() }));
     }, () => {
       $('#e-cancel').onclick = () => dlg.close();
       $('#e-del').onclick = () => { dlg.close(); delItems([i], 'Deleted ' + i.name); };
@@ -393,7 +407,7 @@ function editList(id) {
    <label>Name<input id="l-name" value="${esc(l.name)}" maxlength="40" required></label>
    <label>Budget (${esc(sym())}, optional)<input id="l-budget" inputmode="decimal" value="${l.budget > 0 ? l.budget : ''}" placeholder="e.g. 500"></label>
    <div class="acts"><button type="button" class="ghost danger" id="l-del">Delete list</button><div><button type="button" class="ghost" id="l-cancel">Cancel</button><button class="pri">Save</button></div></div>`,
-    () => { const name = $('#l-name').value.trim(); if (!name) return false; fire(updateDoc(listRef(id), { name, budget: parsePrice($('#l-budget').value) || null })); },
+    () => { const name = $('#l-name').value.trim(); if (!name) return false; fire(updateDoc(listRef(id), { name, budget: parsePrice($('#l-budget').value) || null, editedBy: me, editedAt: Date.now() })); },
     () => {
       $('#l-cancel').onclick = () => dlg.close();
       let armed = false;
@@ -459,10 +473,102 @@ async function shareInvite() {
   try { await navigator.clipboard.writeText(text + ' ' + inviteLink()); toast('Invite link copied'); } catch { toast('Code: ' + showCode(hid)); }
 }
 
+/* ================= notifications + what's new ================= */
+const notifPerm = () => ('Notification' in window ? Notification.permission : 'unsupported');
+async function askNotify() {
+  if (!('Notification' in window)) return false;
+  if (Notification.permission === 'granted') return true;
+  try { return (await Notification.requestPermission()) === 'granted'; } catch { return false; }
+}
+async function notify(title, body, force) {
+  if (!force && document.visibilityState === 'visible') { toast(body); return; }
+  if (notifPerm() !== 'granted') return;
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const opt = { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'listora', renotify: true };
+    if (reg) await reg.showNotification(title, opt); else new Notification(title, opt);
+  } catch (e) { console.log('notify failed', e); }
+}
+// Real push (works when the app is closed): register this phone with Firebase Cloud Messaging.
+async function enablePush() {
+  try {
+    if (!vapidKey || !(await pushSupported()) || !('serviceWorker' in navigator)) return false;
+    const reg = await navigator.serviceWorker.ready;
+    const token = await getToken(getMessaging(fapp), { vapidKey, serviceWorkerRegistration: reg });
+    if (!token) return false;
+    const old = store.get('listora-token');
+    const upd = { ['push.' + me]: arrayUnion(token), ['pushPrefs.' + me]: { ticks: !!prefs.notifyTicks } };
+    fire(updateDoc(hRef(), upd));
+    if (old && old !== token) fire(updateDoc(hRef(), { ['push.' + me]: arrayRemove(old) }));
+    store.set('listora-token', token); pushActive = true; return true;
+  } catch (e) { console.log('push setup failed', e); return false; }
+}
+async function disablePush() {
+  const t = store.get('listora-token'); pushActive = false;
+  if (t && hid) fire(updateDoc(hRef(), { ['push.' + me]: arrayRemove(t) }));
+  store.set('listora-token', null);
+  try { await deleteToken(getMessaging(fapp)); } catch {}
+}
+let primed = {}, pending = [], pendTimer = 0;
+const recent = t => typeof t === 'number' && Date.now() - t < 10 * 60 * 1000;
+const listName = id => lists.find(l => l.id === id)?.name || 'a list';
+// Collect the partner's changes from live updates, then send one grouped notification.
+function watch(kind, s) {
+  if (!primed[kind]) { if (!s.metadata.fromCache) primed[kind] = true; return; }
+  if (s.metadata.hasPendingWrites) return;
+  const p = partnerId(); if (!p || !prefs.notify && document.visibilityState !== 'visible') return;
+  for (const ch of s.docChanges()) {
+    const d = ch.doc.data();
+    if (kind === 'items') {
+      if (ch.type === 'added' && d.by === p && recent(d.at)) pending.push(['add', d.list, d.name]);
+      else if (ch.type === 'modified' && d.done && d.doneBy === p && recent(d.doneAt)) { if (prefs.notifyTicks) pending.push(['tick', d.list, d.name]); }
+      else if (ch.type === 'modified' && d.editedBy === p && recent(d.editedAt)) pending.push(['edit', d.list, d.name]);
+    } else if (kind === 'lists') {
+      if (ch.type === 'added' && d.by === p && recent(d.at)) pending.push(['newlist', ch.doc.id, d.name]);
+      else if (ch.type === 'modified' && d.editedBy === p && recent(d.editedAt)) pending.push(['editlist', ch.doc.id, d.name]);
+    } else if (kind === 'trips') {
+      if (ch.type === 'added' && d.by === p && recent(d.at)) pending.push(['trip', d.list, `${money(d.total)}${d.store ? ' at ' + d.store : ''}`]);
+    }
+  }
+  if (pending.length) { clearTimeout(pendTimer); pendTimer = setTimeout(flush, 2500); }
+}
+const joinNames = a => a.length <= 3 ? a.join(', ') : `${a.slice(0, 3).join(', ')} and ${a.length - 3} more`;
+function summarize(evts) {
+  const p = who(partnerId()), out = [], by = (k) => evts.filter(e => e[0] === k);
+  const grp = (k, verb) => { const g = by(k); const lists = [...new Set(g.map(e => e[1]))]; for (const l of lists) { const n = g.filter(e => e[1] === l).map(e => e[2]); out.push(`${verb} ${joinNames(n)}${k === 'tick' ? ' from' : k === 'add' ? ' to' : ' on'} ${listName(l)}`); } };
+  by('newlist').forEach(e => out.push(`created the list ${e[2]}`));
+  grp('add', 'added'); grp('edit', 'changed'); grp('tick', 'got');
+  by('editlist').forEach(e => out.push(`updated the list ${e[2]}`));
+  by('trip').forEach(e => out.push(`finished shopping: ${e[2]}`));
+  return out.length ? `${p} ${out.join('; ')}` : '';
+}
+function flush() {
+  const evts = pending; pending = [];
+  const body = summarize(evts); if (!body) return;
+  if (document.visibilityState === 'visible') toast(body); else if (prefs.notify && !pushActive) notify('Listora', body);
+}
+// "While you were away" summary, from what the partner did since this phone last looked.
+const seenKey = () => 'listora-seen-' + hid;
+function awaySummary() {
+  const p = partnerId(); const since = +store.get(seenKey()) || 0; if (!p || !since) return '';
+  const evts = [];
+  lists.forEach(l => { if (l.by === p && l.at > since) evts.push(['newlist', l.id, l.name]); });
+  items.forEach(i => {
+    if (i.by === p && i.at > since) evts.push(['add', i.list, i.name]);
+    else if (i.done && i.doneBy === p && i.doneAt > since) evts.push(['tick', i.list, i.name]);
+    else if (i.editedBy === p && i.editedAt > since) evts.push(['edit', i.list, i.name]);
+  });
+  trips.forEach(t => { if (t.by === p && t.at > since) evts.push(['trip', t.list, `${money(t.total)}${t.store ? ' at ' + t.store : ''}`]); });
+  return summarize(evts);
+}
+const markSeen = () => { if (hid && house) store.set(seenKey(), String(Date.now())); };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') markSeen(); else { awayShown = false; render(); } });
+let awayShown = false, itemsReady = false;
+
 /* ================= onboarding ================= */
 function leaveLocal(msg) {
   unsubs.forEach(u => u()); unsubs = [];
-  hid = null; house = null; lists = []; items = []; trips = []; catalog = new Map(); listsReady = false; cur = null; view = 'list'; rulesBroken = false;
+  hid = null; house = null; pushChecked = false; itemsReady = false; awayShown = false; lists = []; items = []; trips = []; catalog = new Map(); listsReady = false; cur = null; view = 'list'; rulesBroken = false;
   store.set('listora-hid', null); store.set('listora-cur', null);
   onboarding(msg);
 }
@@ -506,24 +612,26 @@ function enter(code) {
 
 /* ================= live data ================= */
 function subscribe() {
-  unsubs.forEach(u => u()); unsubs = [];
+  unsubs.forEach(u => u()); unsubs = []; primed = {};
   showStart('<p class="mute">Opening your lists…</p>');
   const denied = e => { console.log(e); if (e?.code === 'permission-denied') leaveLocal('You are no longer part of that shared list. Join again with a code, or start a new one.'); };
   const optional = e => { console.log(e); if (e?.code === 'permission-denied') { rulesBroken = true; render(); } };
   unsubs.push(onSnapshot(hRef(), s => {
     if (!s.exists()) { if (!s.metadata.fromCache) leaveLocal('That shared list no longer exists.'); return; }
     house = s.data();
+    if (!pushChecked && prefs.notify && notifPerm() === 'granted' && (house.members || []).includes(me)) { pushChecked = true; enablePush(); }
     if (!(house.members || []).includes(me) && !s.metadata.fromCache) { leaveLocal('You were removed from that shared list.'); return; }
     render();
   }, denied));
   unsubs.push(onSnapshot(collection(fs, 'households', hid, 'lists'), s => {
     lists = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.at || 0) - (b.at || 0));
+    watch('lists', s);
     if (lists.length || !s.metadata.fromCache) listsReady = true;
     render();
   }, denied));
-  unsubs.push(onSnapshot(collection(fs, 'households', hid, 'items'), s => { items = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, denied));
+  unsubs.push(onSnapshot(collection(fs, 'households', hid, 'items'), s => { items = s.docs.map(d => ({ id: d.id, ...d.data() })); if (!s.metadata.fromCache) itemsReady = true; watch('items', s); render(); }, denied));
   unsubs.push(onSnapshot(collection(fs, 'households', hid, 'catalog'), s => { catalog = new Map(s.docs.map(d => [d.id, d.data()])); rulesBroken = false; render(); }, optional));
-  unsubs.push(onSnapshot(collection(fs, 'households', hid, 'trips'), s => { trips = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, optional));
+  unsubs.push(onSnapshot(collection(fs, 'households', hid, 'trips'), s => { trips = s.docs.map(d => ({ id: d.id, ...d.data() })); watch('trips', s); render(); }, optional));
 }
 
 /* ================= events ================= */
@@ -553,6 +661,7 @@ document.addEventListener('click', e => {
   if (t.dataset.list) { if (t.dataset.list === cur) editList(cur); else { cur = t.dataset.list; filter = 'all'; render(); } return; }
   if (t.id === 'newList' || t.id === 'startOwn') return newList();
   if (t.id === 'inviteNow') return shareInvite();
+  if (t.id === 'awayOk') { $('#away').hidden = true; markSeen(); return; }
   if (t.id === 'finish') return finishDlg();
   if (t.dataset.start) return createList(t.dataset.start);
   if (t.dataset.f) { filter = t.dataset.f; render(); return; }
@@ -577,7 +686,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey) {
   showStart(`<h2>Almost ready</h2><p>Listora needs its free Firebase database connected before it can sync. Add your Firebase settings to <code>firebase-config.js</code>. The README explains how.</p>`);
 } else {
   try {
-    const app = initializeApp(firebaseConfig);
+    const app = initializeApp(firebaseConfig); fapp = app;
     fs = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
     const auth = getAuth(app);
     onAuthStateChanged(auth, u => {

@@ -8,3 +8,7 @@ export const firebaseConfig = {
   messagingSenderId: "139896816778",
   appId: "1:139896816778:web:721c5b0ae56b6d7131d973"
 };
+
+// Web Push key for notifications when the app is closed
+// (Firebase console > Project settings > Cloud Messaging > Web Push certificates).
+export const vapidKey = '';

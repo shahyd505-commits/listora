@@ -140,3 +140,6 @@ dialog label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 .foot{color:var(--mute);font-size:13px;margin:24px 0;text-align:center}
 @media(max-width:480px){h1{font-size:30px}.add{grid-template-columns:minmax(0,1fr) 64px 82px}.add .pri{grid-column:1/-1}.sum{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.sum .big{grid-column:1/-1;grid-template-columns:1fr auto;align-items:baseline}.sum .big span:last-child{font-size:28px}.stats{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.stats .stat:first-child{grid-column:1/-1}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+.away{background:var(--card);border:2px solid var(--acc);display:grid;gap:6px}
+.away b{color:var(--acc)}
+.away .ghost{justify-self:start;min-height:40px}

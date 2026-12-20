@@ -43,6 +43,7 @@
 <main class="wrap view" id="view-list" hidden>
   <p id="net" class="note warn" hidden>You're offline. Changes are saved on this phone and sync when you're back online.</p>
   <p id="rulesNote" class="note warn" hidden>Price history and saved trips need a one-time update to your Firebase rules. <button type="button" class="link" data-view="settings">See Settings</button></p>
+  <div id="away" class="note away" hidden><b>While you were away</b><span id="awayTxt"></span><button type="button" class="ghost" id="awayOk">Got it</button></div>
   <p id="waiting" class="note dash" hidden>Your partner hasn't joined yet. <button type="button" class="link" id="inviteNow">Invite them</button></p>
   <form id="add" class="add">
     <input id="name" list="known" placeholder="Add an item, like Milk" autocomplete="off" aria-label="Item name" maxlength="80" enterkeyhint="done">
