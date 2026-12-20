@@ -42,11 +42,12 @@ async function send(hid, actor, build, kind) {
       const code = r.error && r.error.code;
       if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token') dead.push(tokens[i]);
     });
+    functions.logger.info('push sent', { ok: res.successCount, failed: res.failureCount, errors: res.responses.filter(r => r.error).map(r => r.error.code) });
     if (dead.length) await snap.ref.update({ [`push.${m}`]: FieldValue.arrayRemove(...dead) });
   }
 }
 
-exports.itemChanged = functions.firestore.document('households/{hid}/items/{id}').onWrite(async (ch, ctx) => {
+exports.itemChanged = functions.region('asia-southeast1').firestore.document('households/{hid}/items/{id}').onWrite(async (ch, ctx) => {
   const before = ch.before.exists ? ch.before.data() : null;
   const after = ch.after.exists ? ch.after.data() : null;
   const hid = ctx.params.hid;
@@ -62,7 +63,7 @@ exports.itemChanged = functions.firestore.document('households/{hid}/items/{id}'
   }
 });
 
-exports.listChanged = functions.firestore.document('households/{hid}/lists/{id}').onWrite(async (ch, ctx) => {
+exports.listChanged = functions.region('asia-southeast1').firestore.document('households/{hid}/lists/{id}').onWrite(async (ch, ctx) => {
   const before = ch.before.exists ? ch.before.data() : null;
   const after = ch.after.exists ? ch.after.data() : null;
   if (!after) return;
@@ -70,7 +71,7 @@ exports.listChanged = functions.firestore.document('households/{hid}/lists/{id}'
   if (after.editedAt && after.editedAt !== before.editedAt) return send(ctx.params.hid, after.editedBy, async ({ who }) => `${who} updated the list ${after.name}`, 'list');
 });
 
-exports.tripSaved = functions.firestore.document('households/{hid}/trips/{id}').onCreate(async (snap, ctx) => {
+exports.tripSaved = functions.region('asia-southeast1').firestore.document('households/{hid}/trips/{id}').onCreate(async (snap, ctx) => {
   const t = snap.data();
   return send(ctx.params.hid, t.by, async ({ who, h }) => `${who} finished shopping${t.store ? ' at ' + t.store : ''}: ${money(h, t.total)}`, 'trip');
 });
