@@ -143,3 +143,16 @@ dialog label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 .away{background:var(--card);border:2px solid var(--acc);display:grid;gap:6px}
 .away b{color:var(--acc)}
 .away .ghost{justify-self:start;min-height:40px}
+
+.hbtns{display:flex;align-items:center;gap:6px}
+.bell{position:relative;border:0;background:rgba(255,255,255,.16);color:#fff;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;cursor:pointer}
+.bell svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.badge{position:absolute;top:-2px;right:-2px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--sun);color:#2a140e;font-size:12px;font-weight:800;display:grid;place-items:center;border:2px solid var(--acc)}
+.feed{display:grid;gap:0;max-height:60dvh;overflow:auto;margin:0 -4px}
+.feed h4{margin:12px 4px 4px;font-size:13px}
+.fe{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border:0;border-top:1px solid var(--line);background:none;text-align:start;width:100%;cursor:pointer;border-radius:0}
+.fe.new{background:color-mix(in srgb,var(--acc) 9%,transparent)}
+.fe .av.sm{margin-top:2px}
+.fe span.tx{flex:1;font-size:15px;line-height:1.35}
+.fe small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+.fe .dotn{width:8px;height:8px;border-radius:50%;background:var(--acc);margin-top:8px;flex:none}

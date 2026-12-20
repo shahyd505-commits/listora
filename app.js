@@ -86,7 +86,7 @@ const initials = id => { const n = nameOf(id); if (!n) return id === me ? 'Me' :
 function showStart(html) {
   document.querySelectorAll('.view').forEach(v => v.hidden = true);
   $('#startView').hidden = false; $('#dock').hidden = true; document.body.classList.remove('has-dock');
-  $('#peopleBtn').hidden = true; $('#listHead').hidden = true; $('#subHead').hidden = true; $('#title').textContent = 'Listora';
+  $('#peopleBtn').hidden = true; $('#bellBtn').hidden = true; $('#listHead').hidden = true; $('#subHead').hidden = true; $('#title').textContent = 'Listora';
   $('#startCard').innerHTML = html;
 }
 function setView(v) {
@@ -97,7 +97,8 @@ function setView(v) {
 function render() {
   if (!house) return;
   $('#startView').hidden = true; $('#dock').hidden = false; document.body.classList.add('has-dock');
-  $('#peopleBtn').hidden = false;
+  $('#peopleBtn').hidden = false; $('#bellBtn').hidden = false;
+  { const n = unreadCount(); $('#bellCount').hidden = !n; $('#bellCount').textContent = n > 9 ? '9+' : n; $('#bellBtn').setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications'); }
   document.querySelectorAll('.view').forEach(el => el.hidden = el.id !== 'view-' + view);
   document.querySelectorAll('#dock button').forEach(b => b.setAttribute('aria-current', b.dataset.view === view));
   const p = partnerId();
@@ -565,6 +566,61 @@ const markSeen = () => { if (hid && house) store.set(seenKey(), String(Date.now(
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') markSeen(); else { awayShown = false; render(); } });
 let awayShown = false, itemsReady = false;
 
+/* ================= notification panel ================= */
+// Built from the shared data itself (who added, got, changed, created, finished), so it costs no extra storage.
+function activity() {
+  const ev = [];
+  for (const i of items) {
+    if (i.at) ev.push({ t: i.at, by: i.by, list: i.list, text: `added ${i.name}${i.qty ? ' (' + i.qty + ')' : ''} to ${listName(i.list)}` });
+    if (i.done && i.doneAt) ev.push({ t: i.doneAt, by: i.doneBy, list: i.list, text: `got ${i.name}` });
+    if (i.editedAt && i.editedAt - (i.at || 0) > 5000) ev.push({ t: i.editedAt, by: i.editedBy, list: i.list, text: `changed ${i.name}` });
+  }
+  for (const l of lists) {
+    if (l.at) ev.push({ t: l.at, by: l.by, list: l.id, text: `created the list ${l.name}` });
+    if (l.editedAt) ev.push({ t: l.editedAt, by: l.editedBy, list: l.id, text: `updated the list ${l.name}` });
+  }
+  for (const t of trips) ev.push({ t: t.at, by: t.by, trip: t.id, text: `finished shopping${t.store ? ' at ' + t.store : ''}: ${money(t.total)}, ${t.count || (t.items || []).length} items` });
+  const cutoff = Date.now() - 30 * 864e5;
+  return ev.filter(e => e.t > cutoff && e.by).sort((a, b) => b.t - a.t).slice(0, 80);
+}
+const readKey = () => 'listora-read-' + hid;
+function unreadCount() {
+  const p = partnerId(); if (!p) return 0;
+  const since = +store.get(readKey()) || 0;
+  if (!since) { store.set(readKey(), String(Date.now())); return 0; }
+  return activity().filter(e => e.by === p && e.t > since).length;
+}
+function ago(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'just now'; if (m < 60) return m + ' min ago';
+  const h = Math.round(m / 60); if (h < 24) return h + ' h ago';
+  return new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
+function dayLabel(t) {
+  const d = new Date(t), n = new Date(); const k = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = (k(n) - k(d)) / 864e5;
+  return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+}
+function feedDlg() {
+  const since = +store.get(readKey()) || 0, p = partnerId();
+  const ev = activity(); let day = '', h = '';
+  for (const [n, e] of ev.entries()) {
+    const dl = dayLabel(e.t); if (dl !== day) { day = dl; h += `<h4 class="mute">${esc(dl)}</h4>`; }
+    const isNew = e.by === p && e.t > since;
+    h += `<button type="button" class="fe ${isNew ? 'new' : ''}" data-fe="${n}"><span class="av sm ${e.by === me ? 'me' : ''}">${esc(initials(e.by))}</span><span class="tx"><b>${esc(who(e.by))}</b> ${esc(e.text)}<small>${esc(ago(e.t))}</small></span>${isNew ? '<span class="dotn" aria-label="new"></span>' : ''}</button>`;
+  }
+  openDlg(`<h3>Notifications</h3>
+   ${ev.length ? `<div class="feed">${h}</div>` : '<p class="mute" style="margin:0">Nothing yet. When either of you adds, gets or changes something, it shows up here.</p>'}
+   <div class="acts"><div><button class="pri">Done</button></div></div>`, () => {}, () => {
+    df.querySelectorAll('[data-fe]').forEach(b => b.onclick = () => {
+      const e = ev[+b.dataset.fe]; dlg.close();
+      if (e.trip) { view = 'history'; render(); tripDlg(e.trip); }
+      else if (e.list && lists.some(l => l.id === e.list)) { cur = e.list; filter = 'all'; view = 'list'; render(); }
+    });
+  });
+  store.set(readKey(), String(Date.now())); render();
+}
+
 /* ================= onboarding ================= */
 function leaveLocal(msg) {
   unsubs.forEach(u => u()); unsubs = [];
@@ -655,6 +711,7 @@ $('#add').addEventListener('submit', e => {
 $('#q').addEventListener('input', e => { q = e.target.value; render(); });
 $('#pq').addEventListener('input', e => { pq = e.target.value; render(); });
 $('#peopleBtn').addEventListener('click', () => setView('settings'));
+$('#bellBtn').addEventListener('click', () => feedDlg());
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t || !house) return;
   if (t.dataset.view) return setView(t.dataset.view);
