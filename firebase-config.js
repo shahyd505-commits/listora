@@ -1,13 +1,10 @@
-// Paste your Firebase web app settings here (Firebase console > Project settings > Your apps).
+// Firebase web app settings (Firebase console > Project settings > Your apps).
 // These values are meant to be public: the security rules in firestore.rules protect your data.
-export const firebaseConfig = null;
-/* Example:
 export const firebaseConfig = {
-  apiKey: "AIza...",
-  authDomain: "listora-xxxx.firebaseapp.com",
-  projectId: "listora-xxxx",
-  storageBucket: "listora-xxxx.firebasestorage.app",
-  messagingSenderId: "1234567890",
-  appId: "1:1234567890:web:abc123"
+  apiKey: "AIzaSyBx7W_hedassEFCJFsFEV1AfiQm_hTv6lg",
+  authDomain: "listora-0.firebaseapp.com",
+  projectId: "listora-0",
+  storageBucket: "listora-0.firebasestorage.app",
+  messagingSenderId: "139896816778",
+  appId: "1:139896816778:web:721c5b0ae56b6d7131d973"
 };
-*/
