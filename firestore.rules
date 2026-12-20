@@ -18,7 +18,7 @@ service cloud.firestore {
       allow read: if signedIn()
         && (request.auth.uid in resource.data.members || resource.data.members.size() < 2);
 
-      // Members can change it (rename, remove partner, leave).
+      // Members can change it (names, currency, aisles, shops, remove partner, leave).
       // Someone with the code can add only themselves, and only while there is a free place.
       allow update: if signedIn() && (
         request.auth.uid in resource.data.members
@@ -32,15 +32,17 @@ service cloud.firestore {
       );
       allow delete: if false;
 
-      // Lists and items: only the two members.
-      match /lists/{id} {
-        allow read, write: if isMember(hid);
-      }
+      // Shopping items: only the two members.
       match /items/{id} {
         allow read, delete: if isMember(hid);
         allow create, update: if isMember(hid)
           && request.resource.data.name is string
           && request.resource.data.name.size() <= 80;
+      }
+
+      // Lists, saved prices and past trips: only the two members.
+      match /{col}/{id} {
+        allow read, write: if isMember(hid) && col in ['lists', 'catalog', 'trips'];
       }
     }
   }

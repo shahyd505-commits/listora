@@ -6,7 +6,11 @@ A shared shopping list for two people. Install it on both phones from the browse
 
 ## Features
 
-- Several lists (Groceries, Household, Pharmacy, or your own)
+- Several lists (Groceries, Household, Pharmacy, or your own), each with an optional budget
+- Prices on items: list total, cart total and what's left to buy, live for both of you
+- Price tracking: every price is saved when you tap **Finish shopping**, with lowest, highest, average and a trend per product (Prices tab)
+- Saved trips: each finished shop is kept with its items, shop and total, plus monthly spending (History tab). "Shop again" re-adds a past trip
+- Customise: currency, colour theme, light or dark, sort order, your own aisles and shops
 - Items sorted by aisle automatically, with quantity, note and a "Need soon" flag
 - Tick items into the cart, see who added and who got each item
 - Filter by person or "Need soon", search, clear cart, undo deletes
@@ -38,6 +42,10 @@ The config values are safe to be public; the rules are what protect your data.
 2. Tap the **⋮** menu › **Add to Home screen** (or **Install app**).
 3. Open Listora, enter your name and tap **Start a new shared list**.
 4. Tap your initials (top right) › **Share invite link** and send it to your partner. They open it, enter their name and tap **Join**.
+
+## Updating the rules
+
+When the app adds new kinds of data, the Firebase rules may need updating. Listora shows a notice and a **Copy rules** button in Settings when that happens: paste them in **Firestore Database › Rules** and tap **Publish**.
 
 ## Good to know
 

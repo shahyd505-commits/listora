@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#e2412b">
-<meta name="description" content="A shared shopping list for two that syncs live between both phones.">
+<meta name="description" content="A shared shopping list for two with prices, totals, price history and saved trips. Syncs live between both phones.">
 <title>Listora</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -12,40 +12,71 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<script>try{const p=JSON.parse(localStorage.getItem('listora-prefs')||'{}');if(p.theme&&p.theme!=='auto')document.documentElement.dataset.theme=p.theme;if(p.accent)document.documentElement.dataset.accent=p.accent}catch(e){}</script>
 </head>
 <body>
 <header class="band">
   <div class="wrap">
     <div class="top">
-      <h1>Listora</h1>
-      <button id="settingsBtn" class="people" type="button" aria-label="Settings and partner" hidden></button>
+      <h1 id="title">Listora</h1>
+      <button id="peopleBtn" class="people" type="button" aria-label="Partner and invite" hidden></button>
     </div>
-    <nav id="tabs" class="tabs" aria-label="Lists"></nav>
-    <div class="prog" id="progRow"><div class="bar"><i id="fill"></i></div><span id="progtxt">Starting…</span></div>
+    <div id="listHead" hidden>
+      <nav id="tabs" class="tabs" aria-label="Lists"></nav>
+      <div class="sum" id="sum">
+        <div class="big"><span class="lbl">Left to buy</span><span id="sumLeft">0</span></div>
+        <div class="small"><span class="lbl">In cart</span><span id="sumCart">0</span></div>
+        <div class="small"><span class="lbl">List total</span><span id="sumAll">0</span></div>
+      </div>
+      <div class="prog"><div class="bar"><i id="fill"></i></div><span id="progtxt"></span></div>
+      <div id="budgetRow" class="budget" hidden><div class="bar"><i id="bfill"></i></div><span id="budgetTxt"></span></div>
+    </div>
+    <p id="subHead" class="sub" hidden></p>
   </div>
 </header>
 
-<!-- Main list screen -->
-<main class="wrap" id="appView" hidden>
-  <p id="net" class="net" hidden>You're offline. Changes are saved on this phone and will sync when you're back online.</p>
-  <p id="waiting" class="waiting" hidden>Your partner hasn't joined yet. <button type="button" class="link" id="inviteNow">Invite them</button></p>
+<main class="wrap" id="startView">
+  <div class="card" id="startCard"><p class="mute">Loading…</p></div>
+</main>
+
+<!-- List -->
+<main class="wrap view" id="view-list" hidden>
+  <p id="net" class="note warn" hidden>You're offline. Changes are saved on this phone and sync when you're back online.</p>
+  <p id="rulesNote" class="note warn" hidden>Price history and saved trips need a one-time update to your Firebase rules. <button type="button" class="link" data-view="settings">See Settings</button></p>
+  <p id="waiting" class="note dash" hidden>Your partner hasn't joined yet. <button type="button" class="link" id="inviteNow">Invite them</button></p>
   <form id="add" class="add">
-    <input id="name" placeholder="Add an item, like Milk" autocomplete="off" aria-label="Item name" maxlength="80" enterkeyhint="done">
+    <input id="name" list="known" placeholder="Add an item, like Milk" autocomplete="off" aria-label="Item name" maxlength="80" enterkeyhint="done">
     <input id="qty" placeholder="Qty" autocomplete="off" aria-label="Quantity" maxlength="20">
+    <input id="price" placeholder="Price" inputmode="decimal" autocomplete="off" aria-label="Price each">
     <button class="pri" id="addBtn">Add</button>
+    <p id="hint" class="hint" hidden></p>
   </form>
+  <datalist id="known"></datalist>
   <div class="tools">
     <input id="q" type="search" placeholder="Search this list" aria-label="Search this list">
     <div id="chips" class="chips"></div>
   </div>
   <section id="list"></section>
-  <p class="foot">Tap an item to edit it. Tap the list's tab again to rename or delete it.</p>
 </main>
 
-<!-- Onboarding / status screen -->
-<main class="wrap" id="startView">
-  <div class="card" id="startCard"><p class="mute">Loading…</p></div>
+<!-- Prices -->
+<main class="wrap view" id="view-prices" hidden>
+  <div class="tools pad"><input id="pq" type="search" placeholder="Search products you've bought" aria-label="Search products"></div>
+  <section id="prices"></section>
 </main>
+
+<!-- History -->
+<main class="wrap view" id="view-history" hidden><section id="history"></section></main>
+
+<!-- Settings -->
+<main class="wrap view" id="view-settings" hidden><section id="settings"></section></main>
+
+<nav class="dock" id="dock" hidden aria-label="Sections">
+  <button type="button" data-view="list"><svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M3.5 18l1.5 1.5 2.5-2.5"/></svg>List</button>
+  <button type="button" data-view="prices"><svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg>Prices</button>
+  <button type="button" data-view="history"><svg viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5M12 7.5V12l3 2"/></svg>History</button>
+  <button type="button" data-view="settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Settings</button>
+</nav>
 
 <dialog id="dlg"><form id="dform" method="dialog"></form></dialog>
 <div id="toast" class="toast" hidden role="status"><span id="toastMsg"></span><button id="undo" type="button">Undo</button></div>
