@@ -58,12 +58,13 @@ let fs = null, fapp = null, pushActive = false, pushChecked = false, me = null, 
 let lists = [], items = [], trips = [], catalog = new Map();
 let cur = store.get('listora-cur'), filter = 'all', q = '', pq = '', view = 'list';
 let listsReady = false, rulesBroken = false, unsubs = [];
-let prefs = { theme: 'auto', accent: 'tomato', sort: 'aisle', showPrices: true, notify: false, notifyTicks: true };
+let prefs = { theme: 'auto', accent: 'tomato', sort: 'aisle', showPrices: true, notify: false, notifyTicks: true, textSize: 'medium' };
 try { Object.assign(prefs, JSON.parse(store.get('listora-prefs') || '{}')); } catch {}
 const savePrefs = () => { store.set('listora-prefs', JSON.stringify(prefs)); applyLook(); };
 function applyLook() {
   const r = document.documentElement;
   if (prefs.theme === 'auto') delete r.dataset.theme; else r.dataset.theme = prefs.theme;
+  r.style.zoom = ({ small: .86, medium: .93, large: 1 })[prefs.textSize] || .93;
   if (prefs.accent && prefs.accent !== 'tomato') r.dataset.accent = prefs.accent; else delete r.dataset.accent;
   const c = (ACCENTS.find(a => a[0] === prefs.accent) || ACCENTS[0])[1];
   document.querySelector('meta[name=theme-color]').setAttribute('content', c);
@@ -310,6 +311,7 @@ function renderSettings() {
   <div class="card"><h3>Look</h3>
     <div class="field"><span>Colour</span><div class="seg">${ACCENTS.map(([k, c, l]) => `<button type="button" class="sw" data-accent="${k}" style="background:${c}" aria-label="${l}" aria-pressed="${prefs.accent === k}"></button>`).join('')}</div></div>
     <div class="field"><span>Theme</span><div class="seg">${[['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button type="button" data-theme-set="${k}" aria-pressed="${prefs.theme === k}">${l}</button>`).join('')}</div></div>
+    <div class="field"><span>Text size</span><div class="seg">${[['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']].map(([k, l]) => `<button type="button" data-text-size="${k}" aria-pressed="${prefs.textSize === k}">${l}</button>`).join('')}</div></div>
     <div class="field"><span>Sort items</span><div class="seg">${[['aisle', 'By aisle'], ['new', 'Newest first'], ['az', 'A to Z']].map(([k, l]) => `<button type="button" data-sort="${k}" aria-pressed="${prefs.sort === k}">${l}</button>`).join('')}</div></div>
   </div>
   <div class="card"><h3>Your aisles <span class="mute" style="font-weight:400;font-size:14px">· shared</span></h3>
@@ -728,6 +730,7 @@ document.addEventListener('click', e => {
   if (t.dataset.cur) { fire(updateDoc(hRef(), { currency: t.dataset.cur })); return; }
   if (t.dataset.accent) { prefs.accent = t.dataset.accent; savePrefs(); render(); return; }
   if (t.dataset.themeSet) { prefs.theme = t.dataset.themeSet; savePrefs(); render(); return; }
+  if (t.dataset.textSize) { prefs.textSize = t.dataset.textSize; savePrefs(); render(); return; }
   if (t.dataset.sort) { prefs.sort = t.dataset.sort; savePrefs(); render(); return; }
   if (t.dataset.rmAisle) { fire(updateDoc(hRef(), { aisles: arrayRemove(t.dataset.rmAisle) })); return; }
   if (t.dataset.rmStore) { fire(updateDoc(hRef(), { stores: arrayRemove(t.dataset.rmStore) })); return; }

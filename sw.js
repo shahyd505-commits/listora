@@ -1,6 +1,6 @@
 // Listora service worker: keeps the app itself available offline.
 // Bump VERSION whenever app files change so phones pick up the new version.
-const VERSION = 'listora-v7';
+const VERSION = 'listora-v8';
 const SHELL = [
   './', 'index.html', 'styles.css', 'app.js', 'firebase-config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png',
